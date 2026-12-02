@@ -21,6 +21,11 @@
   .tag { display:inline-block; font-size:.8rem; padding:1px 8px; border-radius:99px; background:#eef2f7; margin-right:6px; }
   .st-open { color:var(--ok); } .st-full,.st-closed,.st-past { color:var(--bad); }
   .schools { font-size:.85rem; color:var(--muted); }
+  .chip { font:inherit; font-size:.85rem; background:#f1f3f6; color:var(--ink); border:1px solid var(--line); border-radius:99px; padding:2px 10px; margin:2px 4px 2px 0; cursor:pointer; }
+  .chip:hover { border-color:var(--bad); color:var(--bad); }
+  .overlay { position:fixed; inset:0; background:rgba(20,24,33,.45); display:flex; align-items:center; justify-content:center; padding:16px; z-index:10; }
+  .overlay form { width:100%; max-width:420px; }
+  button.danger { background:var(--bad); }
   button { font:inherit; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; background:var(--accent); color:#fff; }
   button:disabled { background:#c5ccd6; cursor:not-allowed; }
   button.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
@@ -45,6 +50,7 @@
     <li>每場次最多 <b>3 所學校</b>，不限每校人數；額滿即停止報名，依報名先後錄取。</li>
     <li>請由各校聯繫人報名，研習前一日會以 Email 寄送 Google Meet 上線通知。</li>
     <li>請事先備妥本校 114 學年度基本學力檢核報表（去識別化）。</li>
+    <li>要取消報名，請點場次卡片上的校名，輸入報名時的 Email 與電話。</li>
   </ul>
 
   <h2>1. 選擇場次</h2>
@@ -77,6 +83,18 @@
   </form>
 
   <footer id="foot"></footer>
+
+  <div id="cancelBox" class="overlay hide">
+    <form id="can">
+      <b>取消報名</b>
+      <div id="canInfo" class="chosen"></div>
+      <p class="sub" style="margin:0">請輸入報名時填寫的 Email 與電話以確認身分。</p>
+      <label>Email *<input name="email" type="email" required maxlength="100"></label>
+      <label>電話 *<input name="phone" required maxlength="30" inputmode="tel"></label>
+      <div><button id="canBtn" type="submit" class="danger">確認取消報名</button> <button type="button" class="ghost" id="canClose">關閉</button></div>
+      <div id="canMsg" class="msg"></div>
+    </form>
+  </div>
 </main>
 <script>
   var selected = null, data = null;
@@ -103,7 +121,7 @@
         '<div><span class="tag">'+esc(s.level)+'場</span>'+esc(s.start)+'–'+esc(s.end)+'（線上）</div>' +
         (s.note?'<div class="schools">'+esc(s.note)+'</div>':'') +
         '<div class="st-'+s.status+'">'+STATUS[s.status]+'・已報名 '+s.count+' / '+s.cap+' 校</div>' +
-        (s.schools.length?'<div class="schools">'+s.schools.map(esc).join('、')+'</div>':'') +
+        (s.schools.length?'<div class="schools">'+(s.status==='past'?s.schools.map(esc).join('、'):s.schools.map(function(n){ return '<button type="button" class="chip" title="點此取消報名" data-cancel="'+esc(s.id)+'" data-school="'+esc(n)+'">'+esc(n)+'</button>'; }).join(''))+'</div>':'') +
         '<div><button type="button" '+(can?'':'disabled ')+'data-id="'+esc(s.id)+'">'+(can?(selected===s.id?'已選擇':'報名此場'):STATUS[s.status])+'</button></div>' +
       '</div>';
     }).join('');
@@ -112,6 +130,7 @@
   }
 
   document.getElementById('list').addEventListener('click', function(e){
+    var c = e.target.closest('button[data-cancel]'); if (c) return openCancel(c.getAttribute('data-cancel'), c.getAttribute('data-school'));
     var b = e.target.closest('button[data-id]'); if (b) choose(b.getAttribute('data-id'));
   });
 
@@ -149,6 +168,33 @@
     }).withFailureHandler(function(err){
       show(msg, false, err.message.replace(/^Error:\s*/,'')); btn.disabled = false; btn.textContent = '送出建議';
     }).suggest(formData(f));
+  });
+
+  var cancelTarget = null;
+  function openCancel(id, school){
+    var s = data.sessions.filter(function(x){ return x.id===id; })[0]; if (!s) return;
+    cancelTarget = { sessionId:id, school:school };
+    document.getElementById('canInfo').innerHTML = '<b>'+esc(school)+'</b><br>'+roc(s.date)+' '+esc(s.start)+'–'+esc(s.end)+' '+esc(s.level)+'場';
+    var f = document.getElementById('can'); f.reset();
+    document.getElementById('canMsg').className = 'msg';
+    document.getElementById('canBtn').disabled = false;
+    document.getElementById('cancelBox').classList.remove('hide');
+    f.email.focus();
+  }
+  function closeCancel(){ document.getElementById('cancelBox').classList.add('hide'); cancelTarget = null; }
+  document.getElementById('canClose').addEventListener('click', closeCancel);
+  document.getElementById('cancelBox').addEventListener('click', function(e){ if (e.target.id==='cancelBox') closeCancel(); });
+  document.getElementById('can').addEventListener('submit', function(e){
+    e.preventDefault();
+    var f = e.target, btn = document.getElementById('canBtn'), msg = document.getElementById('canMsg');
+    var o = formData(f); o.sessionId = cancelTarget.sessionId; o.school = cancelTarget.school;
+    btn.disabled = true; btn.textContent = '處理中…';
+    google.script.run.withSuccessHandler(function(r){
+      show(msg, true, r.message); btn.textContent = '確認取消報名'; load();
+      setTimeout(closeCancel, 2500);
+    }).withFailureHandler(function(err){
+      show(msg, false, err.message.replace(/^Error:\s*/,'')); btn.disabled = false; btn.textContent = '確認取消報名';
+    }).cancel(o);
   });
 
   load();

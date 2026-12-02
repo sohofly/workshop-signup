@@ -4,7 +4,7 @@
  * 第一次使用：在 Apps Script 編輯器執行 setup()，再部署為網頁應用程式。
  */
 
-var SHEET = { SESSIONS: '場次', REGS: '報名', SUGGEST: '建議', SETTINGS: '設定' };
+var SHEET = { SESSIONS: '場次', REGS: '報名', SUGGEST: '建議', SETTINGS: '設定', CANCELS: '取消紀錄' };
 var TZ = 'Asia/Taipei';
 
 var SESSION_HEADERS = ['場次編號', '日期', '開始時間', '結束時間', '階段', '學校上限', '開放報名', '備註', '已寄通知'];
@@ -229,6 +229,56 @@ function register(form) {
     if (s.notified.indexOf(s.date) >= 0) sendReminderMail_(s, [{ school: school, name: name, email: email }], settings_());
   } catch (e) { Logger.log('寄信失敗：' + e); }
   return { ok: true, message: '報名成功！' + school + ' 已報名 ' + describe_(s) + '。確認信已寄至 ' + email + '，研習前一日會再寄上線通知。' };
+}
+
+/** 給網頁呼叫：取消報名（需輸入與報名時相同的 Email 與電話） */
+function cancel(form) {
+  var sid = clean_(form.sessionId, 20);
+  var school = clean_(form.school, 60);
+  var email = clean_(form.email, 100).toLowerCase();
+  var phone = clean_(form.phone, 30).replace(/\D/g, '');
+  if (!sid || !school || !email || !phone) throw new Error('請輸入報名時填寫的 Email 與電話。');
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var s, removed;
+  try {
+    s = readSessions_().filter(function (x) { return x.id === sid; })[0];
+    if (!s) throw new Error('找不到此場次，請重新整理頁面。');
+    if (sessionStart_(s) <= new Date()) throw new Error('此場次已開始或結束，無法取消。');
+    var sh = SpreadsheetApp.getActive().getSheetByName(SHEET.REGS);
+    var last = sh.getLastRow();
+    if (last < 2) throw new Error('查無報名資料。');
+    var rows = sh.getRange(2, 1, last - 1, REG_HEADERS.length).getValues();
+    var key = normSchool_(school), idx = -1;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (String(r[1]).trim() === sid && normSchool_(r[5]) === key &&
+          String(r[8]).trim().toLowerCase() === email &&
+          String(r[7]).replace(/\D/g, '') === phone) { idx = i; break; }
+    }
+    if (idx < 0) throw new Error('Email 或電話與報名資料不符，無法取消。如有問題請洽承辦單位。');
+    removed = rows[idx];
+    var log = getOrCreate_(SpreadsheetApp.getActive(), SHEET.CANCELS, ['取消時間'].concat(REG_HEADERS));
+    log.appendRow([Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss')].concat(removed.map(function (v, j) {
+      return j === 7 ? "'" + v : (v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : v);
+    })));
+    sh.deleteRow(idx + 2);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+
+  try {
+    var cfg = settings_();
+    MailApp.sendEmail({
+      to: String(removed[8]).trim(),
+      subject: '已取消報名｜' + cfg['研習名稱'] + '｜' + describe_(s),
+      body: String(removed[6]) + ' 老師您好：\n\n' + String(removed[5]) + ' 已取消報名：\n' + cfg['研習名稱'] + '\n' + describe_(s) +
+        '\n\n如需再報名，請回到報名網站重新填寫。\n\n' + cfg['承辦單位'] + ' 敬上\n（本信為系統自動寄出）'
+    });
+  } catch (e) { Logger.log('取消信寄送失敗：' + e); }
+  return { ok: true, message: String(removed[5]) + ' 已取消 ' + describe_(s) + ' 的報名，名額已釋出。' };
 }
 
 /** 給網頁呼叫：建議增加場次 */
