@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --muted:#5f6b7a; --line:#dfe3e8; --accent:#1f6feb; --ok:#1a7f37; --warn:#b35900; --bad:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  h2 { font-size:1.15rem; margin:32px 0 12px; }
+  .sub { color:var(--muted); margin:0 0 16px; }
+  .rules { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px 12px 34px; margin:0; font-size:.95rem; }
+  .rules li { margin:2px 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
+  .s { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:6px; }
+  .s.sel { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+  .s .d { font-weight:700; }
+  .tag { display:inline-block; font-size:.8rem; padding:1px 8px; border-radius:99px; background:#eef2f7; margin-right:6px; }
+  .st-open { color:var(--ok); } .st-full,.st-closed,.st-past { color:var(--bad); }
+  .schools { font-size:.85rem; color:var(--muted); }
+  button { font:inherit; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; background:var(--accent); color:#fff; }
+  button:disabled { background:#c5ccd6; cursor:not-allowed; }
+  button.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  form { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; display:grid; gap:12px; }
+  label { display:grid; gap:4px; font-size:.95rem; }
+  input, textarea { font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:8px; width:100%; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:560px){ .two { grid-template-columns:1fr; } }
+  .msg { padding:10px 12px; border-radius:8px; display:none; }
+  .msg.ok { display:block; background:#e7f6ec; color:var(--ok); }
+  .msg.err { display:block; background:#fdecea; color:var(--bad); }
+  .chosen { padding:8px 12px; background:#eef4ff; border-radius:8px; }
+  .hide { display:none !important; }
+  footer { color:var(--muted); font-size:.85rem; margin-top:40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"><?= title ?></h1>
+  <p class="sub">線上小班實作研習報名（以學校為單位）</p>
+  <ul class="rules">
+    <li>每場次最多 <b>3 所學校</b>，不限每校人數；額滿即停止報名，依報名先後錄取。</li>
+    <li>請由各校聯繫人報名，研習前一日會以 Email 寄送 Google Meet 上線通知。</li>
+    <li>請事先備妥本校 114 學年度基本學力檢核報表（去識別化）。</li>
+  </ul>
+
+  <h2>1. 選擇場次</h2>
+  <div id="list" class="grid"><p class="sub">載入場次中…</p></div>
+
+  <h2>2. 填寫報名資料</h2>
+  <form id="reg" autocomplete="on">
+    <div id="chosen" class="chosen">請先在上方點選「報名此場」。</div>
+    <div class="two">
+      <label>校名 *<input name="school" required maxlength="60" placeholder="例：花崗國中"></label>
+      <label>聯繫人姓名 *<input name="name" required maxlength="40"></label>
+      <label>電話 *<input name="phone" required maxlength="30" inputmode="tel" placeholder="例：03-8xxxxxx 轉 123"></label>
+      <label>Email *<input name="email" type="email" required maxlength="100"></label>
+    </div>
+    <div><button id="regBtn" type="submit" disabled>送出報名</button></div>
+    <div id="regMsg" class="msg"></div>
+  </form>
+
+  <h2>建議增加場次</h2>
+  <p class="sub">想參加的場次已額滿或時間不合？留下資料，我們會評估加開場次並回覆您。</p>
+  <form id="sug">
+    <div class="two">
+      <label>學校 *<input name="school" required maxlength="60"></label>
+      <label>姓名 *<input name="name" required maxlength="40"></label>
+    </div>
+    <label>Email *<input name="email" type="email" required maxlength="100"></label>
+    <label>希望的時間或其他建議（選填）<textarea name="content" rows="3" maxlength="1000"></textarea></label>
+    <div><button id="sugBtn" type="submit">送出建議</button></div>
+    <div id="sugMsg" class="msg"></div>
+  </form>
+
+  <footer id="foot"></footer>
+</main>
+<script>
+  var selected = null, data = null;
+  var STATUS = { open:'可報名', full:'已額滿', closed:'暫停報名', past:'已結束' };
+  var WEEK = ['日','一','二','三','四','五','六'];
+
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function roc(d){ var p=d.split('-').map(Number); var w=WEEK[new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay()];
+    return (p[0]-1911)+'年'+p[1]+'月'+p[2]+'日（'+w+'）'; }
+
+  function load(){
+    google.script.run.withSuccessHandler(render).withFailureHandler(function(e){
+      document.getElementById('list').innerHTML = '<p class="msg err" style="display:block">載入失敗：'+esc(e.message)+'</p>';
+    }).getSessions();
+  }
+
+  function render(d){
+    data = d;
+    if (d.organizer) document.getElementById('foot').textContent = '承辦單位：' + d.organizer;
+    var html = d.sessions.map(function(s){
+      var can = s.status === 'open';
+      return '<div class="s'+(selected===s.id?' sel':'')+'">' +
+        '<div class="d">'+roc(s.date)+'</div>' +
+        '<div><span class="tag">'+esc(s.level)+'場</span>'+esc(s.start)+'–'+esc(s.end)+'（線上）</div>' +
+        (s.note?'<div class="schools">'+esc(s.note)+'</div>':'') +
+        '<div class="st-'+s.status+'">'+STATUS[s.status]+'・已報名 '+s.count+' / '+s.cap+' 校</div>' +
+        (s.schools.length?'<div class="schools">'+s.schools.map(esc).join('、')+'</div>':'') +
+        '<div><button type="button" '+(can?'':'disabled ')+'data-id="'+esc(s.id)+'">'+(can?(selected===s.id?'已選擇':'報名此場'):STATUS[s.status])+'</button></div>' +
+      '</div>';
+    }).join('');
+    document.getElementById('list').innerHTML = html || '<p class="sub">目前沒有場次。</p>';
+    if (selected && !d.sessions.some(function(s){ return s.id===selected && s.status==='open'; })) choose(null);
+  }
+
+  document.getElementById('list').addEventListener('click', function(e){
+    var b = e.target.closest('button[data-id]'); if (b) choose(b.getAttribute('data-id'));
+  });
+
+  function choose(id){
+    selected = id;
+    var s = id && data.sessions.filter(function(x){ return x.id===id; })[0];
+    document.getElementById('chosen').innerHTML = s ? '已選擇：<b>'+roc(s.date)+' '+esc(s.start)+'–'+esc(s.end)+' '+esc(s.level)+'場</b>' : '請先在上方點選「報名此場」。';
+    document.getElementById('regBtn').disabled = !s;
+    if (data) render(data);
+    if (s) document.getElementById('reg').scrollIntoView({behavior:'smooth'});
+  }
+
+  function show(el, ok, text){ el.className = 'msg ' + (ok?'ok':'err'); el.textContent = text; }
+  function formData(f){ var o={}; new FormData(f).forEach(function(v,k){ o[k]=v; }); return o; }
+
+  document.getElementById('reg').addEventListener('submit', function(e){
+    e.preventDefault();
+    var f = e.target, btn = document.getElementById('regBtn'), msg = document.getElementById('regMsg');
+    if (!selected) return show(msg, false, '請先選擇場次。');
+    var o = formData(f); o.sessionId = selected;
+    btn.disabled = true; btn.textContent = '送出中…';
+    google.script.run.withSuccessHandler(function(r){
+      show(msg, true, r.message); f.reset(); selected = null; btn.textContent = '送出報名'; choose(null); load();
+    }).withFailureHandler(function(err){
+      show(msg, false, err.message.replace(/^Error:\s*/,'')); btn.disabled = false; btn.textContent = '送出報名'; load();
+    }).register(o);
+  });
+
+  document.getElementById('sug').addEventListener('submit', function(e){
+    e.preventDefault();
+    var f = e.target, btn = document.getElementById('sugBtn'), msg = document.getElementById('sugMsg');
+    btn.disabled = true; btn.textContent = '送出中…';
+    google.script.run.withSuccessHandler(function(r){
+      show(msg, true, r.message); f.reset(); btn.disabled = false; btn.textContent = '送出建議';
+    }).withFailureHandler(function(err){
+      show(msg, false, err.message.replace(/^Error:\s*/,'')); btn.disabled = false; btn.textContent = '送出建議';
+    }).suggest(formData(f));
+  });
+
+  load();
+</script>
+</body>
+</html>
