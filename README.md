@@ -2,6 +2,10 @@
 
 以 **Google 試算表**當資料庫、**Google Apps Script** 提供網頁與寄信，全部免費。
 
+## 線上網址
+- 報名網站：https://script.google.com/macros/s/AKfycbyScFR31O6aUVGEBMSTAg2urfs96VKYExcCRQY69jiCnm0N08x6VgnnkdfIwZpyYHETQA/exec
+- 管理用試算表：https://docs.google.com/spreadsheets/d/1ObHLW7zDIZLOCbDOOnBQpjTIs-9dqOoyxDq2pVSdn-E/edit （僅擁有者可開）
+
 ## 功能
 - 8 個初始場次（115/12/12、12/19、116/1/9、1/23，各國小 08:30–10:00、國中 10:15–11:45）。
 - 以學校為單位：每場最多 3 所學校、不限人數；同校重複報名同一場會被擋下；額滿、已開始或手動關閉的場次無法報名。依報名先後，不設優先錄取。
