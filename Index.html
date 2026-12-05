@@ -47,7 +47,7 @@
   <h1 id="title"><?= title ?></h1>
   <p class="sub">線上小班實作研習報名（以學校為單位）</p>
   <ul class="rules">
-    <li>每場次最多 <b>3 所學校</b>，不限每校人數；額滿即停止報名，依報名先後錄取。</li>
+    <li>每場次限 <b>1 所學校</b>報名，不限該校人數；已有學校報名即停止受理，依報名先後錄取。</li>
     <li>請由各校聯繫人報名，研習前一日會以 Email 寄送 Google Meet 上線通知。</li>
     <li>請事先備妥本校 114 學年度基本學力檢核報表（去識別化）。</li>
     <li>要取消報名，請點場次卡片上的校名，輸入報名時的 Email 與電話。</li>
@@ -70,13 +70,13 @@
   </form>
 
   <h2>建議增加場次</h2>
-  <p class="sub">想參加的場次已額滿或時間不合？留下資料，我們會評估加開場次並回覆您。</p>
+  <p class="sub">想參加的場次已額滿或時間不合？留下學校、姓名與電話，承辦單位會評估加開場次並以電話與您聯繫。</p>
   <form id="sug">
     <div class="two">
       <label>學校 *<input name="school" required maxlength="60"></label>
       <label>姓名 *<input name="name" required maxlength="40"></label>
     </div>
-    <label>Email *<input name="email" type="email" required maxlength="100"></label>
+    <label>電話 *<input name="phone" required maxlength="30" inputmode="tel" placeholder="例：03-8xxxxxx 轉 123"></label>
     <label>希望的時間或其他建議（選填）<textarea name="content" rows="3" maxlength="1000"></textarea></label>
     <div><button id="sugBtn" type="submit">送出建議</button></div>
     <div id="sugMsg" class="msg"></div>

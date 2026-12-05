@@ -9,7 +9,7 @@ var TZ = 'Asia/Taipei';
 
 var SESSION_HEADERS = ['場次編號', '日期', '開始時間', '結束時間', '階段', '學校上限', '開放報名', '備註', '已寄通知'];
 var REG_HEADERS = ['報名時間', '場次編號', '研習日期', '時段', '階段', '校名', '聯繫人姓名', '電話', 'Email'];
-var SUGGEST_HEADERS = ['送出時間', '學校', '姓名', 'Email', '建議內容'];
+var SUGGEST_HEADERS = ['送出時間', '學校', '姓名', '電話', '建議內容'];
 
 var DEFAULT_SETTINGS = [
   ['研習名稱', '基本學力檢核資料運用線上小班實作研習'],
@@ -37,7 +37,7 @@ function setup() {
   var ss = SpreadsheetApp.getActive();
   var s = getOrCreate_(ss, SHEET.SESSIONS, SESSION_HEADERS);
   if (s.getLastRow() < 2) {
-    var rows = INITIAL_SESSIONS.map(function (r) { return [r[0], r[1], r[2], r[3], r[4], 3, '是', '', '']; });
+    var rows = INITIAL_SESSIONS.map(function (r) { return [r[0], r[1], r[2], r[3], r[4], 1, '是', '', '']; });
     s.getRange(2, 1, rows.length, SESSION_HEADERS.length).setValues(rows);
   }
   s.getRange('B:D').setNumberFormat('@'); // 日期、時間以文字保存，避免被自動轉格式
@@ -122,7 +122,7 @@ function readSessions_() {
         start: fmtTime_(r[2]),
         end: fmtTime_(r[3]),
         level: String(r[4]).trim(),
-        cap: Number(r[5]) || 3,
+        cap: Number(r[5]) || 1,
         open: !/^(否|n|no|false|關閉)$/i.test(String(r[6]).trim()),
         note: String(r[7] || '').trim(),
         notified: String(r[8] || '').trim()
@@ -212,7 +212,7 @@ function register(form) {
     }
     var schools = {};
     regs.forEach(function (r) { schools[normSchool_(r.school)] = 1; });
-    if (Object.keys(schools).length >= s.cap) throw new Error('很抱歉，此場次已額滿（' + s.cap + ' 所學校）。歡迎使用下方「建議增加場次」。');
+    if (Object.keys(schools).length >= s.cap) throw new Error('很抱歉，此場次已有學校報名（每場限 ' + s.cap + ' 所學校）。歡迎選擇其他場次，或使用下方「建議增加場次」。');
 
     SpreadsheetApp.getActive().getSheetByName(SHEET.REGS).appendRow([
       Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), sid, s.date, s.start + '-' + s.end, s.level,
@@ -281,37 +281,30 @@ function cancel(form) {
   return { ok: true, message: String(removed[5]) + ' 已取消 ' + describe_(s) + ' 的報名，名額已釋出。' };
 }
 
-/** 給網頁呼叫：建議增加場次 */
+/** 給網頁呼叫：建議增加場次（留學校、姓名、電話；通知承辦人） */
 function suggest(form) {
-  var school = clean_(form.school, 60), name = clean_(form.name, 40), email = clean_(form.email, 100);
+  var school = clean_(form.school, 60), name = clean_(form.name, 40), phone = clean_(form.phone, 30);
   var content = String(form.content == null ? '' : form.content).trim().slice(0, 1000);
-  if (!school || !name || !email) throw new Error('請填寫學校、姓名與 Email。');
-  if (!validEmail_(email)) throw new Error('Email 格式不正確。');
+  if (!school || !name || !phone) throw new Error('請填寫學校、姓名與電話。');
+  if (!/^[0-9#\-()+ 轉ext.]{6,30}$/i.test(phone)) throw new Error('電話格式不正確。');
 
   var cache = CacheService.getScriptCache();
-  var k = 'sg_' + email.toLowerCase();
+  var k = 'sg_' + phone.replace(/\D/g, '');
   if (cache.get(k)) throw new Error('已收到您的建議，請稍候幾分鐘再送出。');
   cache.put(k, '1', 300);
 
   SpreadsheetApp.getActive().getSheetByName(SHEET.SUGGEST).appendRow([
-    Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), noFormula_(school), noFormula_(name), noFormula_(email), noFormula_(content)
+    Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), noFormula_(school), noFormula_(name), "'" + phone, noFormula_(content)
   ]);
 
   var cfg = settings_();
   MailApp.sendEmail({
     to: cfg['建議收件Email'],
-    replyTo: email,
     subject: '【建議增加場次】' + school + ' ' + name,
-    body: '有人建議增加「' + cfg['研習名稱'] + '」場次：\n\n學校：' + school + '\n姓名：' + name + '\nEmail：' + email +
-      '\n建議內容：' + (content || '（未填）') + '\n\n（直接回覆此信即可回覆建議者）'
+    body: '有人建議增加「' + cfg['研習名稱'] + '」場次：\n\n學校：' + school + '\n姓名：' + name + '\n電話：' + phone +
+      '\n建議內容：' + (content || '（未填）') + '\n\n請以電話聯繫建議者。'
   });
-  MailApp.sendEmail({
-    to: email,
-    subject: '已收到您的場次建議｜' + cfg['研習名稱'],
-    body: name + ' 老師您好：\n\n已收到您（' + school + '）對「' + cfg['研習名稱'] + '」增加場次的建議，' +
-      '承辦單位將評估後再行公告，謝謝您的回饋。\n\n' + cfg['承辦單位'] + ' 敬上\n（本信為系統自動寄出）'
-  });
-  return { ok: true, message: '已送出建議，確認信已寄至 ' + email + '，謝謝！' };
+  return { ok: true, message: '已送出建議，承辦單位將以電話與您聯繫，謝謝！' };
 }
 
 /* ---------------- 寄信 ---------------- */
