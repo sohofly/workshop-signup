@@ -293,7 +293,9 @@ function suggest(form) {
   if (cache.get(k)) throw new Error('已收到您的建議，請稍候幾分鐘再送出。');
   cache.put(k, '1', 300);
 
-  SpreadsheetApp.getActive().getSheetByName(SHEET.SUGGEST).appendRow([
+  var sgSheet = SpreadsheetApp.getActive().getSheetByName(SHEET.SUGGEST);
+  if (sgSheet.getRange(1, 4).getValue() !== '電話') sgSheet.getRange(1, 4).setValue('電話'); // 舊版欄名為 Email
+  sgSheet.appendRow([
     Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), noFormula_(school), noFormula_(name), "'" + phone, noFormula_(content)
   ]);
 
